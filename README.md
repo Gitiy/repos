@@ -8,9 +8,9 @@
 
 | 项目 | 值 |
 |------|----|
-| 🕒 最后同步 | 2026-11-29 06:29:46 UTC |
+| 🕒 最后同步 | 2026-11-30 07:11:01 UTC |
 | 📦 跟踪仓库数 | 26 |
-| 💾 总大小 | 2947.73 MB |
+| 💾 总大小 | 2947.80 MB |
 
 ## 📚 仓库列表
 
@@ -20,11 +20,11 @@
 | [chinese_ancient_poetry](https://github.com/JoshuaCH/chinese_ancient_poetry.git) | `repos/chinese_ancient_poetry` | 76.66 MB | c5cfee6a9 2026-09-28 | ✅ 正常 |
 | [chinese-gushiwen](https://github.com/caoxingyu/chinese-gushiwen.git) | `repos/chinese-gushiwen` | 0 KB | N/A | ❌ 拉取失败 |
 | [chinese-poetry](https://github.com/chinese-poetry/chinese-poetry.git) | `repos/chinese-poetry` | 359.29 MB | 516a9583b 2026-09-28 | ✅ 正常 |
-| [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data.git) | `repos/hanzi-writer-data` | 77.66 MB | 7a8e9b0d8 2026-09-28 | ✅ 正常 |
+| [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data.git) | `repos/hanzi-writer-data` | 77.64 MB | 7a8e9b0d8 2026-09-28 | ✅ 正常 |
 | [makemeahanzi](https://github.com/skishore/makemeahanzi.git) | `repos/makemeahanzi` | 276.55 MB | 511b9bda7 2026-09-28 | ✅ 正常 |
 | [chinese-dictionary](https://github.com/mapull/chinese-dictionary.git) | `repos/chinese-dictionary` | 108.08 MB | e0267e04d 2026-09-28 | ✅ 正常 |
 | [chinese-xinhua](https://github.com/pwxcoo/chinese-xinhua.git) | `repos/chinese-xinhua` | 91.67 MB | c98aa78e0 2026-09-28 | ✅ 正常 |
-| [ChineseLyrics](https://github.com/dengxiuqi/ChineseLyrics.git) | `repos/ChineseLyrics` | 155.82 MB | 1020d421b 2026-09-28 | ✅ 正常 |
+| [ChineseLyrics](https://github.com/dengxiuqi/ChineseLyrics.git) | `repos/ChineseLyrics` | 155.83 MB | 1020d421b 2026-09-28 | ✅ 正常 |
 | [deep-learning-for-image-processing](https://github.com/WZMIAOMIAO/deep-learning-for-image-processing.git) | `repos/deep-learning-for-image-processing` | 7.68 MB | c973759a2 2026-09-28 | ✅ 正常 |
 | [AndroidReverseStudy](https://github.com/heyhu/AndroidReverseStudy.git) | `repos/AndroidReverseStudy` | 42.80 MB | 61ad5704e 2026-09-28 | ✅ 正常 |
 | [XYplorer_Help](https://github.com/violet7pan/XYplorer_Help) | `repos/XYplorer_Help` | 23.27 MB | 124f2a21c 2026-09-28 | ✅ 正常 |
@@ -41,7 +41,7 @@
 | [OpenHome3D](https://github.com/yuyou-dev/OpenHome3D) | `repos/OpenHome3D` | 15.33 MB | 0a7ec8376 2026-09-28 | ✅ 正常 |
 | [prehistoric-animal-museum](https://github.com/s010s/prehistoric-animal-museum) | `repos/prehistoric-animal-museum` | 430.64 MB | 946507117 2026-11-13 | ✅ 正常 |
 | [awesome-gpt-image-2-prompts](https://github.com/tigerowo/awesome-gpt-image-2-prompts) | `repos/awesome-gpt-image-2-prompts` | 294.23 MB | 6d34fbb60 2026-09-28 | ✅ 正常 |
-| [media-parser](https://github.com/ucmao/media-parser) | `repos/media-parser` | 4.20 MB | 8b0d376af 2026-11-24 | ✅ 正常 |
+| [media-parser](https://github.com/ucmao/media-parser) | `repos/media-parser` | 4.28 MB | 23c6e287a 2026-11-30 | ✅ 正常 |
 
 ---
 
