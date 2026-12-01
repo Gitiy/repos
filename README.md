@@ -8,9 +8,9 @@
 
 | 项目 | 值 |
 |------|----|
-| 🕒 最后同步 | 2026-11-30 07:11:01 UTC |
+| 🕒 最后同步 | 2026-12-01 15:08:13 UTC |
 | 📦 跟踪仓库数 | 26 |
-| 💾 总大小 | 2947.80 MB |
+| 💾 总大小 | 3093.34 MB |
 
 ## 📚 仓库列表
 
@@ -24,7 +24,7 @@
 | [makemeahanzi](https://github.com/skishore/makemeahanzi.git) | `repos/makemeahanzi` | 276.55 MB | 511b9bda7 2026-09-28 | ✅ 正常 |
 | [chinese-dictionary](https://github.com/mapull/chinese-dictionary.git) | `repos/chinese-dictionary` | 108.08 MB | e0267e04d 2026-09-28 | ✅ 正常 |
 | [chinese-xinhua](https://github.com/pwxcoo/chinese-xinhua.git) | `repos/chinese-xinhua` | 91.67 MB | c98aa78e0 2026-09-28 | ✅ 正常 |
-| [ChineseLyrics](https://github.com/dengxiuqi/ChineseLyrics.git) | `repos/ChineseLyrics` | 155.83 MB | 1020d421b 2026-09-28 | ✅ 正常 |
+| [ChineseLyrics](https://github.com/dengxiuqi/ChineseLyrics.git) | `repos/ChineseLyrics` | 155.82 MB | 1020d421b 2026-09-28 | ✅ 正常 |
 | [deep-learning-for-image-processing](https://github.com/WZMIAOMIAO/deep-learning-for-image-processing.git) | `repos/deep-learning-for-image-processing` | 7.68 MB | c973759a2 2026-09-28 | ✅ 正常 |
 | [AndroidReverseStudy](https://github.com/heyhu/AndroidReverseStudy.git) | `repos/AndroidReverseStudy` | 42.80 MB | 61ad5704e 2026-09-28 | ✅ 正常 |
 | [XYplorer_Help](https://github.com/violet7pan/XYplorer_Help) | `repos/XYplorer_Help` | 23.27 MB | 124f2a21c 2026-09-28 | ✅ 正常 |
@@ -39,9 +39,9 @@
 | [hwyy](https://github.com/Gitiy/hwyy) | `repos/hwyy` | 184 KB | 82e8ed913 2026-09-28 | ✅ 正常 |
 | [wechat-decrypt](https://github.com/ylytdeng/wechat-decrypt) | `repos/wechat-decrypt` | 0 KB | N/A | ❌ 拉取失败 |
 | [OpenHome3D](https://github.com/yuyou-dev/OpenHome3D) | `repos/OpenHome3D` | 15.33 MB | 0a7ec8376 2026-09-28 | ✅ 正常 |
-| [prehistoric-animal-museum](https://github.com/s010s/prehistoric-animal-museum) | `repos/prehistoric-animal-museum` | 430.64 MB | 946507117 2026-11-13 | ✅ 正常 |
+| [prehistoric-animal-museum](https://github.com/s010s/prehistoric-animal-museum) | `repos/prehistoric-animal-museum` | 576.17 MB | afb50c47c 2026-12-01 | ✅ 正常 |
 | [awesome-gpt-image-2-prompts](https://github.com/tigerowo/awesome-gpt-image-2-prompts) | `repos/awesome-gpt-image-2-prompts` | 294.23 MB | 6d34fbb60 2026-09-28 | ✅ 正常 |
-| [media-parser](https://github.com/ucmao/media-parser) | `repos/media-parser` | 4.28 MB | 23c6e287a 2026-11-30 | ✅ 正常 |
+| [media-parser](https://github.com/ucmao/media-parser) | `repos/media-parser` | 4.30 MB | cb126c0f1 2026-12-01 | ✅ 正常 |
 
 ---
 
