@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 import sharp from 'sharp'
@@ -37,13 +37,11 @@ export interface SeoSocialCardManifest {
 export interface MultilingualSeoOptions {
   readonly siteOrigin?: string
   readonly museumPath?: string
-  readonly notFoundReturnPath?: string
 }
 
 interface ResolvedSeoOptions {
   readonly siteOrigin: string
   readonly museumPath: string
-  readonly notFoundReturnPath: string
 }
 
 interface CatalogueEntry {
@@ -79,7 +77,6 @@ interface SeoPageCopy {
 const defaultOptions = {
   siteOrigin: 'https://leon-made-this.work',
   museumPath: '/museum/',
-  notFoundReturnPath: '/prehistoric-animal-museum/',
 } satisfies Required<MultilingualSeoOptions>
 
 const selectedCatalogueIds = new Set<string>(mainCollection.animalIds)
@@ -254,23 +251,12 @@ const staticShellStyle = `<style id="seo-static-shell-style">
 function resolveOptions(options: MultilingualSeoOptions): ResolvedSeoOptions {
   const rawOrigin = options.siteOrigin ?? defaultOptions.siteOrigin
   const rawMuseumPath = options.museumPath ?? defaultOptions.museumPath
-  const rawNotFoundReturnPath =
-    options.notFoundReturnPath ?? defaultOptions.notFoundReturnPath
   const siteOrigin = rawOrigin.replace(/\/+$/, '')
   const museumPath = `/${rawMuseumPath.split('/').filter(Boolean).join('/')}/`
-  const notFoundReturnPath = `/${rawNotFoundReturnPath
-    .split('/')
-    .filter(Boolean)
-    .join('/')}/`
-
   if (!/^https:\/\//.test(siteOrigin)) {
     throw new Error('SEO siteOrigin must be an absolute HTTPS origin.')
   }
-  if (!rawNotFoundReturnPath.startsWith('/') || rawNotFoundReturnPath.startsWith('//')) {
-    throw new Error('SEO notFoundReturnPath must be an absolute path.')
-  }
-
-  return { siteOrigin, museumPath, notFoundReturnPath }
+  return { siteOrigin, museumPath }
 }
 
 function escapeHtml(value: string): string {
@@ -329,6 +315,8 @@ function museumStructuredData(
     description: copy.description,
     inLanguage: copy.htmlLang,
     isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: 0 },
+    image: `${options.siteOrigin}${options.museumPath}${copy.socialImageFileName}`,
     isPartOf: {
       '@type': 'WebSite',
       '@id': `${personalSite}#website`,
@@ -946,7 +934,8 @@ function renderNotFound(options: ResolvedSeoOptions): string {
     <main>
       <h1>404 · Page not found · <span lang="zh-CN">页面没有找到</span></h1>
       <p><span lang="en">The trail ends here.</span> <span lang="zh-CN">这条参观路线暂时走不通。</span></p>
-      <p><a data-museum-return href="${escapeHtml(options.notFoundReturnPath)}"><span lang="en">Return to the museum</span> · <span lang="zh-CN">返回博物馆</span></a></p>
+      <p><a href="${escapeHtml(canonicalUrl('en', options))}">English museum</a> · <a lang="zh-CN" href="${escapeHtml(canonicalUrl('zh-CN', options))}">中文展馆</a></p>
+      <p><a href="${escapeHtml(options.siteOrigin)}/">Leon做了个</a></p>
     </main>
   </body>
 </html>
@@ -1096,7 +1085,6 @@ export function createMultilingualSeoArtifacts(
 
 export function multilingualSeoPlugin(
   options: MultilingualSeoOptions = {},
-  socialSourceDirectory?: string,
 ): Plugin {
   let isSsrBuild = false
   let localCandidate = false
@@ -1116,12 +1104,15 @@ export function multilingualSeoPlugin(
       const builtAppHtml = await readFile(indexPath, 'utf8')
       const artifacts = new Map(createMultilingualSeoArtifacts(builtAppHtml, options))
       if (localCandidate) artifacts.set('robots.txt', 'User-agent: *\nDisallow: /\n')
-      if (socialSourceDirectory) {
-        const expected = createSeoSocialCardManifest()
-        await mkdir(resolve(outputDirectory, 'social'), { recursive: true })
-        for (const name of ['manifest.json', ...Object.values(expected.cards).map(c => c.fileName)]) {
-          await copyFile(resolve(socialSourceDirectory, name), resolve(outputDirectory, 'social', name))
+      const expectedManifest = createSeoSocialCardManifest()
+      if (localCandidate) {
+        const socialDirectory = resolve(outputDirectory, 'social')
+        await mkdir(socialDirectory, { recursive: true })
+        for (const locale of ['x-default', 'zh-CN', 'en'] as const) {
+          const target = resolve(socialDirectory, expectedManifest.cards[locale].fileName)
+          await writeFile(target, await renderSocialCardPng(locale))
         }
+        await writeFile(resolve(socialDirectory, 'manifest.json'), JSON.stringify(expectedManifest, null, 2) + '\n')
       }
 
       for (const [fileName, source] of artifacts) {
@@ -1130,7 +1121,6 @@ export function multilingualSeoPlugin(
         await writeFile(outputPath, localCandidate ? source.replaceAll('content="index, follow, max-image-preview:large"', 'content="noindex, nofollow"') : source, 'utf8')
       }
 
-      const expectedManifest = createSeoSocialCardManifest()
       const manifestPath = resolve(outputDirectory, 'social/manifest.json')
       const actualManifest = JSON.parse(
         await readFile(manifestPath, 'utf8'),

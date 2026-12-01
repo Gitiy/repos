@@ -24,7 +24,6 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
   useEffect,
   useEffectEvent,
   useId,
@@ -68,7 +67,7 @@ const SkyMotionRecorder = import.meta.env.MODE === 'review' &&
   : null
 import { mainAnimals } from './content/runtime-catalog'
 import { animalSeoDescription, animalSeoTitle } from './content/animal-seo'
-import { credits } from 'virtual:canonical-credits'
+import { modelCredits } from 'virtual:canonical-model-credits'
 import { staticAnimalDetailIds } from './content/static-animal-details'
 import { I18nProvider, useI18n } from './i18n/I18nProvider'
 import { buildLocaleUrl, localeFromPath, type Locale } from './i18n/locale'
@@ -100,6 +99,7 @@ import {
   type ViewerFailure,
   type ViewerModelDescriptor,
 } from 'virtual:viewer-controller'
+import { readOptionalPreloadPolicy } from './state/optional-preload-policy'
 import { ModelCache } from './viewer/model-cache'
 import { createViewerModelDescriptor } from './viewer/create-viewer-model-descriptor'
 import { selectModelPreviewProfile } from './viewer/model-preview-profiles'
@@ -112,7 +112,6 @@ import {
   readScaleEncounterProfile,
   writeScaleEncounterProfile,
 } from './scale-encounter/profile-storage'
-import { sceneCandidateSupportedFor } from './scale-encounter/environments/scene-candidate'
 import type { ScaleEncounterEnvironmentVariant } from './viewer/scale-encounter-environment'
 import { loadDirectScaleEncounter } from 'virtual:scale-encounter-entry'
 import {
@@ -240,7 +239,7 @@ const SCALE_ENCOUNTER_REVIEW_QUERY_KEYS = [
   'ecology-density',
 ] as const
 
-function hasScaleEncounterQuery(animalId: string): boolean {
+async function hasScaleEncounterQuery(animalId: string): Promise<boolean> {
   if (typeof window === 'undefined') return false
   const query = new URLSearchParams(window.location.search)
   if (query.get('experience') === 'flight') return false
@@ -254,8 +253,8 @@ function hasScaleEncounterQuery(animalId: string): boolean {
   // candidates behave like the dedicated mammoth and forest prototype routes.
   return (
     isScaleEncounterAnimal(animalId) &&
-    sceneCandidateSupportedFor(animalId) &&
-    ['A', 'B', 'C', 'D'].includes(query.get('scene-variant') ?? '')
+    ['A', 'B', 'C', 'D'].includes(query.get('scene-variant') ?? '') &&
+    (await import('./scale-encounter/environments/scene-candidate')).sceneCandidateSupportedFor(animalId)
   )
 }
 
@@ -353,60 +352,6 @@ function SceneBackground({
   )
 }
 
-function RailThumbnail({
-  priority,
-  rootRef,
-  src,
-}: {
-  readonly priority: boolean
-  readonly rootRef: RefObject<HTMLDivElement | null>
-  readonly src: string
-}) {
-  const imageRef = useRef<HTMLImageElement>(null)
-  const [shouldLoad, setShouldLoad] = useState(priority)
-  const loadImage = priority || shouldLoad
-
-  useEffect(() => {
-    if (loadImage) {
-      return
-    }
-    const image = imageRef.current
-    const root = rootRef.current
-    if (!image || !root || typeof IntersectionObserver === 'undefined') {
-      setShouldLoad(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setShouldLoad(true)
-          observer.disconnect()
-        }
-      },
-      {
-        root,
-        rootMargin: '0px 180px',
-        threshold: 0.01,
-      },
-    )
-    observer.observe(image)
-    return () => {
-      observer.disconnect()
-    }
-  }, [loadImage, rootRef])
-
-  return (
-    <img
-      alt=""
-      decoding="async"
-      fetchPriority="low"
-      loading="lazy"
-      ref={imageRef}
-      src={loadImage && src ? src : undefined}
-    />
-  )
-}
-
 // Candidate mode admits only complete canonical drafts; status stays draft.
 const publishedMainAnimals = mainAnimals
 const defaultPackage = publishedMainAnimals[0]
@@ -477,15 +422,7 @@ function toRuntimeAnimal(
     (animal.id === 'stegosaurus'
       ? { strong: '#a85f2f', soft: '#f2d1a5' }
       : { strong: '#356859', soft: '#d9e6d8' })
-  const assetCredits: ParentFacts['assetCredits'] = credits
-    .filter((credit) => credit.animalId === animal.id && credit.assetKind === 'model')
-    .map((credit) => ({
-      attribution: credit.attribution,
-      licenseName: credit.licenseName,
-      licenseUrl: credit.licenseUrl,
-      sourceTitle: credit.sourceTitle,
-      ...('sourceUrl' in credit ? { sourceUrl: credit.sourceUrl } : {}),
-    }))
+  const assetCredits: ParentFacts['assetCredits'] = [...(modelCredits[animal.id] ?? [])]
   const draftModelCredit = animal.review?.modelCredit ?? ('modelCredit' in animal ? animal.modelCredit : undefined)
   if (draftModelCredit) {
     assetCredits.push({ ...draftModelCredit })
@@ -696,47 +633,8 @@ function waitForFixture(
   })
 }
 
-const INITIAL_PRESENTATION_MINIMUM_MS = 900
-const REDUCED_MOTION_INITIAL_MINIMUM_MS = 180
-
 function abortError(): DOMException {
   return new DOMException('请求已取消。', 'AbortError')
-}
-
-function waitForInitialMinimum(
-  startedAt: number,
-  signal: AbortSignal,
-): Promise<void> {
-  const reducedMotion = window.matchMedia(
-    '(prefers-reduced-motion: reduce)',
-  ).matches
-  const minimum =
-    import.meta.env.MODE === 'test'
-      ? 0
-      : reducedMotion
-        ? REDUCED_MOTION_INITIAL_MINIMUM_MS
-        : INITIAL_PRESENTATION_MINIMUM_MS
-  const remaining = Math.max(0, minimum - (performance.now() - startedAt))
-  if (remaining === 0) {
-    signal.throwIfAborted()
-    return Promise.resolve()
-  }
-
-  return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      signal.removeEventListener('abort', handleAbort)
-      resolve()
-    }, remaining)
-    const handleAbort = () => {
-      window.clearTimeout(timer)
-      reject(abortError())
-    }
-    if (signal.aborted) {
-      handleAbort()
-      return
-    }
-    signal.addEventListener('abort', handleAbort, { once: true })
-  })
 }
 
 function preloadImageAsset(
@@ -893,6 +791,7 @@ function MuseumApp({
 
   const viewerControllerRef = useRef<ViewerController | null>(null)
   const coordinatorRef = useRef<AnimalLoadCoordinator<LoadedRuntimeAnimal> | null>(null)
+  const hasSelectedExhibit = useRef(false)
   const idlePreloadCoordinatorRef = useRef<IdlePreloadCoordinator | null>(null)
   const attemptsRef = useRef(new Map<string, number>())
   const activeAnimalRef = useRef(initialAnimal)
@@ -1277,6 +1176,8 @@ function MuseumApp({
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden' || flightOpenRef.current) {
+        scaleEncounterPreloadRef.current?.abort.abort()
+        scaleEncounterPreloadRef.current = null
         idlePreloadCoordinatorRef.current?.cancelAll()
         return
       }
@@ -1335,6 +1236,7 @@ function MuseumApp({
       const currentNarration = narration.getSnapshot()
       if (
         document.visibilityState !== 'hidden' &&
+        readOptionalPreloadPolicy() === 'all' &&
         currentLoad?.phase === 'idle' &&
         currentLoad.readyAnimalId === activeAnimal.id &&
         currentNarration.animalId === activeAnimal.id
@@ -1492,6 +1394,7 @@ function MuseumApp({
     }
 
     const idlePreloadCoordinator = new IdlePreloadCoordinator({
+      hasSelectedExhibit: () => hasSelectedExhibit.current,
       isImageInMemory: (url) => preloadedImagesRef.current.has(url),
       modelCache,
       targets: idlePreloadTargets,
@@ -1503,6 +1406,8 @@ function MuseumApp({
       initialRequestToken: requestTokenRef.current,
       load: async (animalId, context: AnimalLoadContext) => {
         idlePreloadCoordinator.cancelAll()
+        scaleEncounterPreloadRef.current?.abort.abort()
+        scaleEncounterPreloadRef.current = null
         clearLargeModelNotice()
         const animal = animalIndexRef.current.get(animalId)
         if (!animal) {
@@ -1525,8 +1430,6 @@ function MuseumApp({
           }
           ignoreAbort = behavior?.ignoreAbort ?? false
         }
-        const shouldHoldInitial = initialPresentationPendingRef.current
-        const startedAt = performance.now()
         const reportModelProgress = (progress: ModelLoadProgress) => {
           if (context.signal.aborted) {
             return
@@ -1622,14 +1525,6 @@ function MuseumApp({
           throw backgroundResult.reason
         }
 
-        if (shouldHoldInitial) {
-          try {
-            await waitForInitialMinimum(startedAt, context.signal)
-          } catch (error: unknown) {
-            controller.disposeStagedModel(staged)
-            throw error
-          }
-        }
         return { animal, staged }
       },
       commit: ({ animal, staged }) => {
@@ -1658,7 +1553,9 @@ function MuseumApp({
           setModelLoadingProgress(null)
         }
         setViewerFailure(null)
-        replaceAnimalUrl(localizedAnimal.id, pageKindRef.current)
+        if (hasSelectedExhibit.current || new URLSearchParams(window.location.search).has('animal')) {
+          replaceAnimalUrl(localizedAnimal.id, pageKindRef.current)
+        }
         narration.commit({
           animalId: localizedAnimal.id,
           source: localizedAnimal.assets.narration,
@@ -1909,6 +1806,7 @@ function MuseumApp({
       leaveAnimalDetailRoute(animalId)
     }
     idlePreloadCoordinatorRef.current?.cancelAll()
+    hasSelectedExhibit.current = true
     clearLargeModelNotice()
     setLiveMessage(messages.loading.preparingExhibit)
     void coordinator.request(animalId)
@@ -2067,6 +1965,7 @@ function MuseumApp({
     ) {
       return
     }
+    if (readOptionalPreloadPolicy() !== 'all') return
     const modulePromise = preloadDirectScaleEncounterModule()
     if (!modulePromise) return
     const animalId = activeAnimal.id
@@ -2110,40 +2009,6 @@ function MuseumApp({
       scaleEncounterPreloadRef.current = null
     }
   }, [activeAnimal.id])
-
-  useEffect(() => {
-    if (
-      !DIRECT_SCALE_ENCOUNTER_ENABLED ||
-      !modelReady ||
-      loadSnapshot.phase !== 'idle' ||
-      !isScaleEncounterAnimal(activeAnimal.id) ||
-      document.visibilityState === 'hidden'
-    ) {
-      return
-    }
-    const idleWindow = window as typeof window & WindowWithIdleCallback
-    let idleHandle: number | null = null
-    const timer = window.setTimeout(() => {
-      if (document.visibilityState === 'hidden') return
-      const warmModule = () => {
-        idleHandle = null
-        void preloadDirectScaleEncounterModule()
-      }
-      if (idleWindow.requestIdleCallback) {
-        idleHandle = idleWindow.requestIdleCallback(warmModule, {
-          timeout: 1_000,
-        })
-      } else {
-        warmModule()
-      }
-    }, 2_000)
-    return () => {
-      window.clearTimeout(timer)
-      if (idleHandle !== null) {
-        idleWindow.cancelIdleCallback?.(idleHandle)
-      }
-    }
-  }, [activeAnimal.id, loadSnapshot.phase, modelReady])
 
   const openFlight = useCallback((pushHistory = true) => {
     if (!loadFlightExperience || !modelReady || !flightCapabilities.some(p=>p.id===activeAnimal.id) ||
@@ -2273,7 +2138,6 @@ function MuseumApp({
   useEffect(() => {
     if (
       scaleEncounterQueryAppliedRef.current ||
-      !hasScaleEncounterQuery(activeAnimal.id) ||
       !DIRECT_SCALE_ENCOUNTER_ENABLED ||
       !modelReady ||
       loadSnapshot.phase !== 'idle' ||
@@ -2283,8 +2147,14 @@ function MuseumApp({
       return
     }
 
-    scaleEncounterQueryAppliedRef.current = true
-    openScaleEncounter()
+    let current = true
+    void hasScaleEncounterQuery(activeAnimal.id).then(requested => {
+      if (current && requested && !scaleEncounterQueryAppliedRef.current) {
+        scaleEncounterQueryAppliedRef.current = true
+        openScaleEncounter()
+      }
+    }).catch(error => console.warn('Could not open the requested scene variant.', error))
+    return () => { current = false }
   }, [
     activeAnimal.id,
     loadSnapshot.phase,
@@ -2523,7 +2393,7 @@ function MuseumApp({
             <div className="title-lockup" key={`title-${activeAnimal.id}`}>
               <div className="animal-copy">
                 <div className="animal-eyebrow">
-                  <span>{messages.todayMeet}</span>
+                  <span>{pageKind === 'museum' && !localReviewMode ? messages.collectionCount(animals.length) : messages.todayMeet}</span>
                   <span className="classification-chip">
                     {activeAnimal.classification}
                   </span>
@@ -2609,7 +2479,7 @@ function MuseumApp({
                 aria-label={messages.returnToMuseum}
                 className="collection-open-button"
                 data-museum-return=""
-                href={museumExhibitHref(locale, activeAnimal.id)}
+                href={`../../../${locale}/`}
                 onClick={(event) => {
                   if (
                     event.button !== 0 ||
@@ -2831,13 +2701,14 @@ function MuseumApp({
               const cardContents = (
                 <>
                   <span className="thumbnail-frame">
-                    <RailThumbnail
-                      priority={
-                        animal.id === activeAnimal.id ||
-                        animal.id === loadSnapshot.requestedAnimalId
-                      }
-                      rootRef={railRef}
-                      src={animal.assets.thumbnail}
+                    <img
+                      alt=""
+                      decoding="async"
+                      fetchPriority="low"
+                      width={320}
+                      height={320}
+                      loading="lazy"
+                      src={animal.assets.thumbnail || undefined}
                     />
                     {localReviewMode && animal.review ? (
                       <span
@@ -3044,6 +2915,7 @@ function MuseumApp({
       />
       </main>
       <ParentDrawer
+        includeClosedFacts={pageKind === 'animal-detail'}
         localeHrefs={localeHrefs}
         facts={activeAnimal.facts}
         motionOrigin={drawerOrigin}
