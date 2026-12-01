@@ -1,3 +1,4 @@
+import { preparePublicIdleContacts } from '../viewer/public-idle-contacts'
 import { loadSkyCoastTemplate } from './environments/sky/sky-coast'
 import {
   ArrowLeft,
@@ -49,9 +50,8 @@ import {
   parseScaleEncounterEcologyDensity,
   type ScaleEncounterEcologyDensity,
 } from '../viewer/scale-encounter-ecology-density'
-import {
-  type ScaleEncounterEnvironmentVariant,
-} from '../viewer/scale-encounter-environment'
+import * as environmentRuntime from './environment-runtime'
+import type { ScaleEncounterEnvironmentVariant } from '../viewer/scale-encounter-environment'
 import {
   scaleEncounterContentFor,
   type ChildProfile,
@@ -472,7 +472,11 @@ export function DirectScaleEncounter({
     captionStart.current = null
     captionMotion.current?.cancel()
     if (start === null || !node || reducedMotion()) return
-    const delta = start - node.getBoundingClientRect().bottom
+    // The arrival caption moves up as the movement controls become available.
+    // Keep every frame of the caption above those controls, including the first.
+    const controls = node.parentElement?.querySelector('.scale-encounter-controls')
+    const visibleStart = Math.min(start, controls?.getBoundingClientRect().top ?? start)
+    const delta = visibleStart - node.getBoundingClientRect().bottom
     if (Math.abs(delta) < 1) return
     captionMotion.current = playMotion(node, [{ translate: `0 ${delta}px` }, { translate: 'none' }],
       { duration: motionTime(420, 280), easing: sheetCurve })
@@ -799,8 +803,8 @@ export function DirectScaleEncounter({
             ensureReviewCandidateEnvironment(),
             // Let the owned avatar/environment leases settle before handling
             // a prop failure, so retry and unmount cannot orphan late loads.
-            loadEncounterSceneProps().then(
-              (value) => ({ value }),
+            Promise.all([loadEncounterSceneProps(), preparePublicIdleContacts(animal.id)]).then(
+              ([value]) => ({ value }),
               (error: unknown) => ({ error }),
             ),
           ])
@@ -851,7 +855,7 @@ export function DirectScaleEncounter({
           )
         }
         controller.setScaleEncounterEnvironmentVariant(environmentVariant)
-        const began = controller.beginScaleEncounter(nextProfile)
+        const began = controller.beginScaleEncounter(nextProfile, environmentRuntime)
         if (!began) {
           releaseCandidateLease(true)
           releaseEnvironmentLease()

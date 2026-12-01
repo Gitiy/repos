@@ -96,7 +96,7 @@ describe('static multilingual delivery', () => {
       writeFile(join(sourceDirectory, 'sitemap.xml'), 'SITEMAP'),
       writeFile(
         join(sourceDirectory, '404.html'),
-        '<a data-museum-return href="/prehistoric-animal-museum/">NOT FOUND</a>',
+        '<a href="https://leon-made-this.work/museum/en/">English museum</a>',
       ),
     ])
 
@@ -124,11 +124,11 @@ describe('static multilingual delivery', () => {
       'SITEMAP',
     )
     expect(await readFile(join(outputDirectory, '404.html'), 'utf8')).toContain(
-      'href="/museum/"',
+      'href="https://leon-made-this.work/museum/en/"',
     )
     expect(
       await readFile(join(outputDirectory, 'museum/404.html'), 'utf8'),
-    ).toContain('href="/museum/"')
+    ).toContain('href="https://leon-made-this.work/museum/en/"')
     const redirects = await readFile(join(outputDirectory, '_redirects'), 'utf8')
     expect(redirects).toContain(
       '/museum/en/animals/stegosaurus /museum/en/animals/stegosaurus/ 301',
@@ -147,6 +147,7 @@ describe('static multilingual delivery', () => {
       writeFile(join(fixtureRoot, '404.html'), 'NOT FOUND'),
       writeFile(join(fixtureRoot, 'robots.txt'), 'ROBOTS'),
       writeFile(join(fixtureRoot, 'sitemap.xml'), '<urlset />'),
+      writeFile(join(fixtureRoot, 'narration.mp3'), Buffer.from([8, 7, 6, 5, 4, 3, 2, 1])),
     ])
     const port = await availablePort()
     const child = spawn(
@@ -163,6 +164,31 @@ describe('static multilingual delivery', () => {
     )
     childProcesses.push(child)
     await waitForServer(child)
+
+    const audioUrl = `http://127.0.0.1:${port}/museum/narration.mp3`
+    const audioHead = await fetch(audioUrl, { method: 'HEAD' })
+    expect(audioHead.status).toBe(200)
+    expect(audioHead.headers.get('accept-ranges')).toBe('bytes')
+    expect(audioHead.headers.get('content-length')).toBe('8')
+    expect(await audioHead.text()).toBe('')
+
+    for (const [range, expectedRange, bytes] of [
+      ['bytes=1-3', '1-3', [7, 6, 5]],
+      ['bytes=6-', '6-7', [2, 1]],
+      ['bytes=-2', '6-7', [2, 1]],
+      ['bytes=7-20', '7-7', [1]],
+    ] as const) {
+      const partial = await fetch(audioUrl, { headers: { Range: range } })
+      expect(partial.status).toBe(206)
+      expect(partial.headers.get('content-type')).toBe('audio/mpeg')
+      expect(partial.headers.get('content-range')).toBe(`bytes ${expectedRange}/8`)
+      expect(partial.headers.get('content-length')).toBe(String(bytes.length))
+      expect([...new Uint8Array(await partial.arrayBuffer())]).toEqual(bytes)
+    }
+    const beyondEnd = await fetch(audioUrl, { headers: { Range: 'bytes=8-' } })
+    expect(beyondEnd.status).toBe(416)
+    expect(beyondEnd.headers.get('content-range')).toBe('bytes */8')
+    expect(await beyondEnd.text()).toBe('')
 
     const localized = await fetch(`http://127.0.0.1:${port}/museum/en/`)
     expect(localized.status).toBe(200)

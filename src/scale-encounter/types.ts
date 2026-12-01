@@ -1,4 +1,4 @@
-import { comparisonMetadata } from 'virtual:canonical-comparison-extension'
+import { animalIds as canonicalComparisonIds } from 'virtual:canonical-comparison-ids'
 import { SKY_EXPANSION_REVIEW_ID_SET, type SkyExpansionReviewAnimalId } from '../review/sky-expansion-config'
 export const SCALE_ENCOUNTER_ANIMAL_IDS = [
   'stegosaurus',
@@ -53,6 +53,9 @@ export type ReviewScaleEncounterAnimalId =
 export type CanonicalAddedScaleEncounterAnimalId =
   | 'parasaurolophus' | 'dimetrodon' | 'gallimimus' | 'ankylosaurus'
   | 'styxosaurus' | 'livyatan' | 'allosaurus-pandras' | 'xiphactinus'
+  | 'velociraptor' | 'iguanodon' | 'brachiosaurus' | 'protoceratops' | 'oviraptor'
+  | 'smilodon' | 'megatherium' | 'coelodonta' | 'pterodactylus' | 'microraptor'
+  | 'deinosuchus' | 'dunkleosteus' | 'archelon' | 'liopleurodon' | 'basilosaurus'
 
 export type ScaleEncounterAnimalId =
   | ProductionScaleEncounterAnimalId
@@ -60,7 +63,7 @@ export type ScaleEncounterAnimalId =
   | ReviewScaleEncounterAnimalId
 
 export const selectedScaleEncounterAnimalIds = [
-  ...SCALE_ENCOUNTER_ANIMAL_IDS, ...Object.keys(comparisonMetadata),
+  ...SCALE_ENCOUNTER_ANIMAL_IDS, ...canonicalComparisonIds,
 ] as readonly ScaleEncounterAnimalId[]
 
 export type ScaleEncounterEnvironmentTheme =

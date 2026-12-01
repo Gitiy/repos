@@ -1,3 +1,4 @@
+import { readOptionalPreloadPolicy } from './optional-preload-policy'
 import type { ModelCache } from '../viewer/model-cache'
 
 export const DEFAULT_IDLE_PRELOAD_DELAY_MS = 2_000
@@ -9,19 +10,11 @@ export interface IdlePreloadTarget {
 }
 
 export interface IdlePreloadCoordinatorOptions {
+  readonly hasSelectedExhibit: () => boolean
   readonly idleDelayMs?: number
   readonly isImageInMemory?: (url: string) => boolean
   readonly modelCache: ModelCache
   readonly targets: readonly IdlePreloadTarget[]
-}
-
-interface NetworkInformation {
-  readonly effectiveType?: string
-  readonly saveData?: boolean
-}
-
-interface NavigatorWithConnection extends Navigator {
-  readonly connection?: NetworkInformation
 }
 
 type PreloadTask =
@@ -29,18 +22,6 @@ type PreloadTask =
     readonly kind: 'image' | 'model'
     readonly url: string
   }
-
-type OptionalPreloadPolicy = 'all' | 'images-only' | 'none'
-
-function readOptionalPreloadPolicy(): OptionalPreloadPolicy {
-  const connection = (navigator as NavigatorWithConnection).connection
-  if (connection?.saveData === true) {
-    return 'none'
-  }
-  return ['slow-2g', '2g'].includes(connection?.effectiveType ?? '')
-    ? 'images-only'
-    : 'all'
-}
 
 function adjacentTargets(
   targets: readonly IdlePreloadTarget[],
@@ -71,6 +52,7 @@ function adjacentTargets(
  * each adjacent animal is completed in order at low browser priority.
  */
 export class IdlePreloadCoordinator {
+  private readonly hasSelectedExhibit: () => boolean
   private readonly idleDelayMs: number
   private readonly isImageInMemory: (url: string) => boolean
   private readonly modelCache: ModelCache
@@ -82,6 +64,7 @@ export class IdlePreloadCoordinator {
   private tasks: PreloadTask[] = []
 
   constructor(options: IdlePreloadCoordinatorOptions) {
+    this.hasSelectedExhibit = options.hasSelectedExhibit
     this.idleDelayMs =
       options.idleDelayMs ?? DEFAULT_IDLE_PRELOAD_DELAY_MS
     if (!Number.isFinite(this.idleDelayMs) || this.idleDelayMs < 0) {
@@ -94,7 +77,7 @@ export class IdlePreloadCoordinator {
 
   scheduleAfterCommit(animalId: string): void {
     this.cancelAll()
-    if (this.destroyed) {
+    if (this.destroyed || !this.hasSelectedExhibit()) {
       return
     }
 
@@ -136,12 +119,14 @@ export class IdlePreloadCoordinator {
     if (policy === 'none') {
       return
     }
+    const preloadModels = policy === 'all' &&
+      !window.matchMedia?.('(pointer: coarse), (max-width: 767px)').matches
     const seenUrls = new Set<string>()
     const tasks: PreloadTask[] = []
     const targets = adjacentTargets(this.targets, animalId)
 
     for (const target of targets) {
-      if (policy === 'all' && !seenUrls.has(target.modelUrl)) {
+      if (preloadModels && !seenUrls.has(target.modelUrl)) {
         seenUrls.add(target.modelUrl)
         tasks.push({ kind: 'model', url: target.modelUrl })
       }
