@@ -205,6 +205,121 @@ class SecurityHardeningTest(unittest.TestCase):
         self.assertEqual(res.headers.get("X-Frame-Options"), "SAMEORIGIN")
         self.assertEqual(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
 
+    def test_login_rejects_backslash_open_redirect(self):
+        with self.app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO users(username,password_hash,role,active,qps_limit,credits,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("redirect_user", generate_password_hash("password123"), "user", 1, 2, 100, utcnow()),
+            )
+            db.commit()
+
+        with self.client.session_transaction() as sess:
+            sess["csrf_token"] = "login-csrf"
+
+        res = self.client.post(
+            "/auth/login?next=/\\evil.example.com",
+            data={
+                "csrf_token": "login-csrf",
+                "username": "redirect_user",
+                "password": "password123",
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.headers.get("Location"), "/console")
+
+    def test_admin_batch_credits_validation_and_commas(self):
+        with self.app.app_context():
+            db = get_db()
+            admin_id = db.execute(
+                "INSERT INTO users(username,password_hash,role,active,qps_limit,credits,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("boss", generate_password_hash("admin123"), "admin", 1, 20, -1, utcnow()),
+            ).lastrowid
+            user_id = db.execute(
+                "INSERT INTO users(username,password_hash,role,active,qps_limit,credits,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("member", generate_password_hash("member123"), "user", 1, 2, 10, utcnow()),
+            ).lastrowid
+            db.commit()
+
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = admin_id
+            sess["csrf_token"] = "batch-csrf"
+
+        # 1. 勾选模式带千分位逗号应正常解析为 1000
+        res1 = self.client.post(
+            "/admin/users/batch",
+            data={
+                "csrf_token": "batch-csrf",
+                "action": "adjust_credits",
+                "select_mode": "page",
+                "ids": str(user_id),
+                "credits_mode": "add",
+                "credits_amount": "1,000",
+            },
+        )
+        self.assertEqual(res1.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(get_db().execute("SELECT credits FROM users WHERE id=?", (user_id,)).fetchone()["credits"], 1010)
+
+        # 2. add 传负数必须被拒绝，不能把用户扣成 -1（无限额度）
+        res2 = self.client.post(
+            "/admin/users/batch",
+            data={
+                "csrf_token": "batch-csrf",
+                "action": "adjust_credits",
+                "select_mode": "page",
+                "ids": str(user_id),
+                "credits_mode": "add",
+                "credits_amount": "-1011",
+            },
+        )
+        self.assertEqual(res2.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(get_db().execute("SELECT credits FROM users WHERE id=?", (user_id,)).fetchone()["credits"], 1010)
+
+        # 3. set 传小于 -1 的值必须被拒绝
+        res3 = self.client.post(
+            "/admin/users/batch",
+            data={
+                "csrf_token": "batch-csrf",
+                "action": "adjust_credits",
+                "select_mode": "all",
+                "credits_mode": "set",
+                "credits_amount": "-5",
+            },
+        )
+        self.assertEqual(res3.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(get_db().execute("SELECT credits FROM users WHERE id=?", (user_id,)).fetchone()["credits"], 1010)
+
+    def test_demo_concurrency_slot_uses_sqlite_and_releases(self):
+        from src.api.access import demo_concurrency_slot
+
+        with self.app.app_context():
+            with demo_concurrency_slot("10.0.0.1", max_per_ip=1, max_global=2) as ok1:
+                self.assertTrue(ok1)
+                self.assertEqual(get_db().execute("SELECT COUNT(*) FROM demo_inflight").fetchone()[0], 1)
+                with demo_concurrency_slot("10.0.0.1", max_per_ip=1, max_global=2) as ok2:
+                    self.assertFalse(ok2)
+                with demo_concurrency_slot("10.0.0.2", max_per_ip=1, max_global=2) as ok3:
+                    self.assertTrue(ok3)
+                    with demo_concurrency_slot("10.0.0.3", max_per_ip=1, max_global=2) as ok4:
+                        self.assertFalse(ok4)
+            self.assertEqual(get_db().execute("SELECT COUNT(*) FROM demo_inflight").fetchone()[0], 0)
+
+    def test_user_is_expired_respects_timezone_offset(self):
+        from datetime import datetime, timedelta, timezone
+        from src.auth import user_is_expired
+
+        # 未来 1 小时（以 +08:00 偏移表示）不应被误判为已过期
+        future_bj = (datetime.now(timezone(timedelta(hours=8))) + timedelta(hours=1)).isoformat(timespec="seconds")
+        past_bj = (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=1)).isoformat(timespec="seconds")
+        self.assertFalse(user_is_expired({"role": "user", "expires_at": future_bj}))
+        self.assertTrue(user_is_expired({"role": "user", "expires_at": past_bj}))
+
 
 if __name__ == "__main__":
     unittest.main()
