@@ -44,9 +44,13 @@ def csrf_token():
 
 
 def validate_csrf():
-    supplied = request.form.get("csrf_token")
+    supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+    if not supplied and request.is_json:
+        payload = request.get_json(silent=True)
+        if isinstance(payload, dict):
+            supplied = payload.get("csrf_token")
     expected = session.get("csrf_token")
-    if not supplied or not expected:
+    if not supplied or not expected or not isinstance(supplied, str):
         return False
     return hmac.compare_digest(supplied, expected)
 
@@ -464,14 +468,10 @@ def login():
                 session.clear()
                 session["user_id"] = user["id"]
                 session.permanent = request.form.get("remember_me") in {"1", "on", "true"}
-                target = request.args.get("next", "")
-                if (
-                    not target.startswith("/")
-                    or target.startswith("//")
-                    or target.startswith("/auth/")
-                    or (user["role"] != "admin" and target.startswith("/admin"))
-                ):
-                    target = url_for("admin.dashboard") if user["role"] == "admin" else url_for("portal.dashboard")
+                default_target = url_for("admin.dashboard") if user["role"] == "admin" else url_for("portal.dashboard")
+                target = _safe_local_redirect(request.args.get("next", ""), default_target)
+                if target.startswith("/auth/") or (user["role"] != "admin" and target.startswith("/admin")):
+                    target = default_target
                 return redirect(target)
     return render_template(
         "auth/login.html",
@@ -523,7 +523,10 @@ def user_is_expired(user):
     if not user["expires_at"]:
         return False
     try:
-        return datetime.fromisoformat(user["expires_at"]).replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+        parsed = datetime.fromisoformat(str(user["expires_at"]).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc) <= datetime.now(timezone.utc)
     except ValueError:
         return True
 

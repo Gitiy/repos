@@ -45,20 +45,28 @@ class SQLiteRateLimiter:
         now_time = int(time.time())
         exceeded = None
         with transaction(immediate=True) as db:
+            # 先校验全部维度是否超限，避免单维度被拦截时仍递增其他共享维度（如 demo_global / 日额度）
             for subject, limit, window_seconds in normalized:
                 bucket_start = (now_time // window_seconds) * window_seconds
                 bucket_subject = f"{subject}:{window_seconds}"
-                db.execute(
-                    "INSERT INTO rate_limit_buckets(subject,bucket_second,count) VALUES(?,?,1) "
-                    "ON CONFLICT(subject,bucket_second) DO UPDATE SET count=count+1",
-                    (bucket_subject, bucket_start),
-                )
-                count = db.execute(
+                row = db.execute(
                     "SELECT count FROM rate_limit_buckets WHERE subject=? AND bucket_second=?",
                     (bucket_subject, bucket_start),
-                ).fetchone()["count"]
-                if exceeded is None and count > limit:
+                ).fetchone()
+                current_count = row["count"] if row else 0
+                if current_count >= limit:
                     exceeded = (subject, limit)
+                    break
+
+            if exceeded is None:
+                for subject, limit, window_seconds in normalized:
+                    bucket_start = (now_time // window_seconds) * window_seconds
+                    bucket_subject = f"{subject}:{window_seconds}"
+                    db.execute(
+                        "INSERT INTO rate_limit_buckets(subject,bucket_second,count) VALUES(?,?,1) "
+                        "ON CONFLICT(subject,bucket_second) DO UPDATE SET count=count+1",
+                        (bucket_subject, bucket_start),
+                    )
 
             if random.randint(1, 100) == 1:
                 db.execute(
@@ -264,7 +272,34 @@ def verify_same_origin_request():
 
 @contextmanager
 def demo_concurrency_slot(client_ip, max_per_ip=DEMO_MAX_CONCURRENT_PER_IP, max_global=DEMO_MAX_CONCURRENT_GLOBAL):
-    """限制在线体验接口的单 IP 并发与全局并发，避免耗尽 worker 与代理池。"""
+    """限制在线体验接口的单 IP 并发与全局并发，通过 SQLite 在多 worker 间共享状态。"""
+    if has_app_context():
+        token = secrets.token_hex(12)
+        now = time.time()
+        acquired = False
+        with transaction(immediate=True) as db:
+            db.execute("DELETE FROM demo_inflight WHERE expires_at <= ?", (now,))
+            ip_count = db.execute(
+                "SELECT COUNT(*) FROM demo_inflight WHERE client_ip = ?", (client_ip,)
+            ).fetchone()[0]
+            global_count = db.execute("SELECT COUNT(*) FROM demo_inflight").fetchone()[0]
+            if ip_count < max_per_ip and global_count < max_global:
+                db.execute(
+                    "INSERT INTO demo_inflight(token, client_ip, expires_at) VALUES (?, ?, ?)",
+                    (token, client_ip, now + 120.0),
+                )
+                acquired = True
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                try:
+                    with transaction(immediate=True) as db:
+                        db.execute("DELETE FROM demo_inflight WHERE token = ?", (token,))
+                except Exception:
+                    pass
+        return
+
     global _demo_inflight_global
     acquired = False
     with _demo_concurrency_lock:
